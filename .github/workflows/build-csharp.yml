@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -78,3 +78,43 @@ jobs:
           path: publish/win-x64/
           if-no-files-found: error
           retention-days: 30
+
+        
+      - name: Create release archive
+        if: startsWith(github.ref, 'refs/tags/v2.')
+        shell: pwsh
+        run: |
+          Compress-Archive `
+            -Path publish/win-x64/* `
+            -DestinationPath ShutdownTimer-win-x64.zip `
+            -Force
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v2.')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+
+          gh release view $tag --repo "${{ github.repository }}" 2>$null
+
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag `
+              --repo "${{ github.repository }}" `
+              --title "ShutdownTimer $tag" `
+              --generate-notes `
+              --prerelease `
+              --verify-tag
+
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+
+          gh release upload $tag `
+            "ShutdownTimer-win-x64.zip" `
+            "publish/win-x64/ShutdownTimer.exe" `
+            --repo "${{ github.repository }}" `
+            --clobber
+
+          exit $LASTEXITCODE
+
