@@ -1,7 +1,7 @@
-build/
-dist/
-__pycache__/
-*.spec
-*.exe
-*.pkg
-app_icon.ico
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
