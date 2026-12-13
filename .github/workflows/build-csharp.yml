@@ -1,0 +1,80 @@
+
+name: Build ShutdownTimer CSharp
+
+on:
+  push:
+    branches:
+      - rewrite/csharp
+    tags:
+      - 'v2.*'
+  pull_request:
+    branches:
+      - rewrite/csharp
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout SHA-256 repository
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git --version
+
+          git init --object-format=sha256
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          git remote add origin "${{ github.server_url }}/${{ github.repository }}.git"
+
+          $auth = [Convert]::ToBase64String(
+              [Text.Encoding]::UTF8.GetBytes("x-access-token:$env:GH_TOKEN")
+          )
+
+          git -c "http.extraHeader=AUTHORIZATION: basic $auth" fetch --no-tags --depth=1 origin "${{ github.ref }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          git checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          git rev-parse --show-object-format
+          git rev-parse HEAD
+
+          if ((git rev-parse HEAD) -ne "${{ github.sha }}") {
+              throw "Unexpected commit SHA"
+          }
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore ShutdownTimer.csproj
+
+      - name: Build
+        run: dotnet build ShutdownTimer.csproj -c Release --no-restore
+
+      - name: Publish Windows x64
+        run: >
+          dotnet publish ShutdownTimer.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:PublishTrimmed=false
+          -o publish/win-x64
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShutdownTimer-win-x64
+          path: publish/win-x64/
+          if-no-files-found: error
+          retention-days: 30
